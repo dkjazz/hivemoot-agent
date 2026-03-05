@@ -87,6 +87,8 @@ The CI workflow (`.github/workflows/ci.yml`) enforces:
 
 - `ShellCheck`
 - `Script Validation` (repo test scripts)
+- `Shell Coverage`
+- `Controller Validation (macOS)`
 - `Hadolint`
 - `Compose Config`
 - `Env Documentation` (compose vars must exist in `.env.example`)
@@ -95,6 +97,12 @@ The CI workflow (`.github/workflows/ci.yml`) enforces:
 - Provider stage builds for all supported providers
 
 Before opening a PR, run the relevant local checks for changed files.
+
+Recommended local commands:
+
+- GNU/Linux: `bash scripts/run-shell-test-suite.sh` (requires `gh` and `git`)
+- GNU/Linux: `SHELL_COVERAGE_THRESHOLD=0 bash scripts/run-shell-coverage.sh` (requires `gh`, `git`, and `python3`; `jq` is needed by the underlying runtime tests)
+- macOS controller path: `export PATH="$(brew --prefix bash)/bin:$(brew --prefix util-linux)/bin:$PATH" && bash scripts/test-controller.sh`
 
 ## Governance Labels
 

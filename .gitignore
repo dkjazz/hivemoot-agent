@@ -6,5 +6,6 @@ docker-compose.override.yml
 data/
 runs/
 secrets/
+coverage/
 *.log
 .tmp-*/

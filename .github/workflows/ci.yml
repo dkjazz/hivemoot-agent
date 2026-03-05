@@ -5,82 +5,101 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   shellcheck:
     name: ShellCheck
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Run ShellCheck
         run: shellcheck scripts/*.sh
 
   script-validation:
     name: Script Validation
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Verify TARGET_REPO validation behavior
-        run: bash scripts/test-target-repo-validation.sh
-      - name: Verify Claude token bootstrap behavior
-        run: bash scripts/test-claude-token-bootstrap.sh
-      - name: Verify credential storage mode behavior
-        run: bash scripts/test-credential-storage-mode.sh
-      - name: Verify auto auth mode with file-based secrets
-        run: bash scripts/test-auto-auth-file-secrets.sh
-      - name: Verify WORKSPACE_ROOT and AGENT_ID path validation behavior
-        run: bash scripts/test-path-input-validation.sh
-      - name: Verify Trivy ignore validation behavior
-        run: bash scripts/test-trivyignore-check.sh
-      - name: Verify prompt security guardrails
-        run: bash scripts/test-prompt-guardrails.sh
-      - name: Verify session resume lifecycle behavior
-        run: bash scripts/test-session-resume-lifecycle.sh
-      - name: Verify provider mismatch detection behavior
-        run: bash scripts/test-provider-mismatch.sh
-      - name: Verify controller behavior
-        run: bash scripts/test-controller.sh
-      - name: Verify run-loop next_run_at propagation behavior
-        run: bash scripts/test-run-loop-next-run-at.sh
-      - name: Verify health reporting env wiring
-        run: bash scripts/test-health-report-env-wiring.sh
-      - name: Verify health reporter contract and behavior
-        run: bash scripts/test-health-reporter.sh
-      - name: Verify all test scripts have executable bit
-        run: bash scripts/test-script-executable-bits.sh
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Run shell test suite
+        run: bash scripts/run-shell-test-suite.sh
+
+  shell-coverage:
+    name: Shell Coverage
+    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install shell coverage prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y jq
+      - name: Collect and validate shell coverage
+        env:
+          SHELL_COVERAGE_THRESHOLD: "0.55"
+        run: bash scripts/run-shell-coverage.sh
+
+  controller-validation-macos:
+    name: Controller Validation (macOS)
+    timeout-minutes: 30
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install controller runtime dependencies
+        run: |
+          brew install bash util-linux
+      - name: Verify controller behavior on macOS
+        run: |
+          set -euo pipefail
+          export PATH="$(brew --prefix bash)/bin:$(brew --prefix util-linux)/bin:${PATH}"
+          bash --version
+          command -v flock
+          bash scripts/test-controller.sh
 
   hadolint:
     name: Hadolint
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: hadolint/hadolint-action@v3.3.0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: hadolint/hadolint-action@2332a7b74a6de0dda2e2221d575162eba76ba5e5 # v3.3.0
         with:
           dockerfile: Dockerfile
 
   compose-config:
     name: Compose Config
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Validate docker-compose.yml
         run: docker compose -f docker-compose.yml config --quiet
+      - name: Validate docker-compose.subscription.local.yml
+        run: docker compose -f docker-compose.yml -f docker-compose.subscription.local.yml config --quiet
+      - name: Validate docker-compose.override.yml
+        run: docker compose -f docker-compose.yml -f docker-compose.override.yml config --quiet
 
   env-docs:
     name: Env Documentation
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Check env vars documented in .env.example
         run: |
           set -euo pipefail
-          vars=$(grep -oP '\$\{\K[A-Z][A-Z0-9_]*' docker-compose.yml | sort -u)
+          vars=$(grep -hoP '\$\{\K[A-Z][A-Z0-9_]*' docker-compose.yml docker-compose.subscription.local.yml | sort -u)
           fail=0
           for var in $vars; do
             if ! grep -qF "$var" .env.example; then
-              echo "::error::${var} is in docker-compose.yml but missing from .env.example"
+              echo "::error::${var} is referenced by the checked-in compose files but missing from .env.example"
               fail=1
             fi
           done
@@ -89,19 +108,21 @@ jobs:
 
   markdownlint:
     name: Markdown Lint
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: DavidAnson/markdownlint-cli2-action@v19
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: DavidAnson/markdownlint-cli2-action@05f32210e84442804257b2a6f20b273450ec8265 # v19.1.0
 
   docker-build:
     name: Docker Build & Security Scan
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
       - name: Build image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
         with:
           context: .
           load: true
@@ -109,7 +130,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Scan with Trivy
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@b6643a29fecd7f34b3597bc6acb0a98b03d33ff8 # 0.33.1
         with:
           image-ref: hivemoot-agent:ci
           format: table
@@ -120,7 +141,7 @@ jobs:
         run: |
           : > .trivyignore.empty
       - name: Generate Trivy JSON report
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@b6643a29fecd7f34b3597bc6acb0a98b03d33ff8 # 0.33.1
         with:
           image-ref: hivemoot-agent:ci
           format: json
@@ -134,6 +155,7 @@ jobs:
 
   docker-provider-stages:
     name: Provider Stage Build (${{ matrix.provider }})
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -150,10 +172,10 @@ jobs:
           - provider: claude
             cli: claude
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
       - name: Build provider-${{ matrix.provider }} image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
         with:
           context: .
           load: true

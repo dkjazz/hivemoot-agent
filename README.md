@@ -663,6 +663,31 @@ OPENROUTER_API_KEY_FILE=/run/secrets/openrouter_api_key
 - Default `api_key` runs keep provider credential homes on `tmpfs` (RAM-backed).
 - In local subscription override mode, treat provider volumes and `./data/homes/<agent-id>` as sensitive credential state.
 
+## CI
+
+CI runs on pull requests and `main` pushes. The workflow covers:
+
+- Shell linting (`ShellCheck`)
+- Full shell test suite (`bash scripts/run-shell-test-suite.sh`)
+- Shell coverage from Bash trace data across the runtime scripts
+- Host controller validation on macOS with Homebrew Bash + `flock`
+- Compose validation for `docker-compose.yml`, `docker-compose.subscription.local.yml`, and the checked-in override file
+- Docker build, provider-stage builds, Trivy scan, and docs lint
+
+Useful local commands:
+
+```bash
+# GNU/Linux
+bash scripts/run-shell-test-suite.sh
+SHELL_COVERAGE_THRESHOLD=0 bash scripts/run-shell-coverage.sh
+
+# macOS controller path
+export PATH="$(brew --prefix bash)/bin:$(brew --prefix util-linux)/bin:$PATH"
+bash scripts/test-controller.sh
+```
+
+The GNU/Linux shell checks require `gh`, `git`, and `python3`. `scripts/run-shell-coverage.sh` also relies on the runtime tests, so `jq` must be available for the task and health-report paths they exercise. The full shell test suite is GNU/Linux-oriented; the dedicated macOS local check is the controller path above.
+
 ## Troubleshooting
 
 | Error | Fix |
